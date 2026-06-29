@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="th" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบแดชบอร์ดงานปัดกวาดถนน - เทศบาลตำบลนากลาง</title>
+    <!-- Google Fonts: Prompt -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'sans-serif'],
+                    },
+                    colors: {
+                        naklang: {
+                            50: '#f0fbf6',
+                            100: '#dcf7ea',
+                            500: '#10b981', // Emerald main representing clean streets
+                            600: '#059669',
+                            700: '#047857',
+                            900: '#064e3b',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        body {
+            font-family: 'Prompt', sans-serif;
+            background-color: #fafafa;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #c7c7c7;
+            border-radius: 8px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(229, 231, 235, 0.5);
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation / Header -->
+    <nav class="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-slate-100 transition-all duration-300">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16">
+                <!-- Logo & Brand -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-naklang-500 flex items-center justify-center text-white shadow-md shadow-naklang-500/20">
+                        <i data-lucide="sparkles" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-semibold text-base sm:text-lg text-slate-900 leading-tight">เทศบาลตำบลนากลาง</h1>
+                        <p class="text-xs text-slate-500 font-light">ระบบติดตามงานปัดกวาดถนนพนักงานจ้างเหมา</p>
+                    </div>
+                </div>
+
+                <!-- Source Status & Data Switch -->
+                <div class="flex items-center gap-3">
+                    <div id="dataStatusBadge" class="hidden sm:flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-100">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                        <span id="dataStatusText">กำลังโหลดข้อมูล...</span>
+                    </div>
+                    <!-- Mock Data Toggle Button for testing -->
+                    <button id="toggleDataSourceBtn" onclick="toggleDataSource()" class="text-xs bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium px-3 py-1.5 rounded-lg transition-all flex items-center gap-1">
+                        <i data-lucide="database" class="w-3.5 h-3.5"></i>
+                        <span id="sourceBtnText">สลับใช้ข้อมูลทดสอบ</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Workspace -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Error Alert Panel (Hidden by default) -->
+        <div id="errorPanel" class="hidden mb-6 p-4 bg-rose-50 border border-rose-100 rounded-2xl flex items-start gap-3 text-rose-800">
+            <i data-lucide="alert-circle" class="w-5 h-5 text-rose-500 shrink-0 mt-0.5"></i>
+            <div>
+                <h4 class="font-semibold text-sm">ไม่สามารถดึงข้อมูลจาก Google Sheet ได้</h4>
+                <p class="text-xs text-rose-600 mt-1 leading-relaxed">
+                    อาจเป็นเพราะสิทธิ์การเข้าถึงไม่ได้เป็น "ทุกคนที่มีลิงก์มีสิทธิ์อ่าน" หรือไม่มีข้อมูลในชีต ขณะนี้ระบบได้เปลี่ยนไปแสดง <strong class="underline">ข้อมูลตัวอย่าง (Mock Data)</strong> แทน
+                </p>
+                <div class="mt-3 flex gap-4">
+                    <button onclick="retryFetch()" class="text-xs font-semibold underline text-rose-700 hover:text-rose-900">ลองใหม่อีกครั้ง</button>
+                    <!-- อัปเดตลิงก์ไปยัง Sheet ใหม่ -->
+                    <a href="https://docs.google.com/spreadsheets/d/1ZHENbOfMS5PTO-QXVecAJxl5K6RFq5w4RmKUO-BB8yo" target="_blank" class="text-xs font-semibold underline text-rose-700 hover:text-rose-900 flex items-center gap-1">
+                        ดู Google Sheet ต้นทาง <i data-lucide="external-link" class="w-3 h-3"></i>
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <!-- Filters Section -->
+        <section class="glass-card rounded-3xl p-6 mb-8 shadow-sm">
+            <div class="flex items-center gap-2 mb-4 border-b border-slate-100 pb-3">
+                <i data-lucide="sliders-horizontal" class="w-5 h-5 text-naklang-500"></i>
+                <h2 class="font-medium text-slate-900 text-base">ตัวกรองและเงื่อนไขการสรุปงาน</h2>
+            </div>
+            
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <!-- Date Range Filters -->
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1.5 flex items-center gap-1">
+                        <i data-lucide="calendar" class="w-3.5 h-3.5"></i> วันเวลาเริ่มต้น
+                    </label>
+                    <input type="date" id="filterStartDate" onchange="onFilterChange()" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-naklang-500/20 focus:border-naklang-500 transition-all">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1.5 flex items-center gap-1">
+                        <i data-lucide="calendar" class="w-3.5 h-3.5"></i> วันเวลาสิ้นสุด
+                    </label>
+                    <input type="date" id="filterEndDate" onchange="onFilterChange()" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-naklang-500/20 focus:border-naklang-500 transition-all">
+                </div>
+
+                <!-- Scope Filter (Total vs Individual) -->
+                <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1.5 flex items-center gap-1">
+                        <i data-lucide="users" class="w-3.5 h-3.5"></i> รูปแบบการแสดงผล
+                    </label>
+                    <select id="filterScope" onchange="onScopeChange()" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-naklang-500/20 focus:border-naklang-500 transition-all">
+                        <option value="all">ผลงานรวมทุกคน</option>
+                        <option value="individual">ผลงานรายบุคคล</option>
+                    </select>
+                </div>
+
+                <!-- Individual Selector (Hidden when Scope is 'all') -->
+                <div id="individualSelectContainer" class="opacity-40 pointer-events-none transition-all duration-300">
+                    <label class="block text-xs font-medium text-slate-500 mb-1.5 flex items-center gap-1">
+                        <i data-lucide="user" class="w-3.5 h-3.5"></i> เลือกพนักงาน
+                    </label>
+                    <select id="filterEmployee" onchange="onFilterChange()" class="w-full text-sm bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-naklang-500/20 focus:border-naklang-500 transition-all">
+                        <option value="">-- โปรดเลือกพนักงาน --</option>
+                    </select>
+                </div>
+            </div>
+            
+            <!-- Quick Reset Filters -->
+            <div class="mt-4 pt-4 border-t border-slate-50 flex justify-between items-center text-xs">
+                <span class="text-slate-400 font-light" id="filterSummaryText">กำลังคำนวณช่วงข้อมูล...</span>
+                <button onclick="resetFilters()" class="text-naklang-600 hover:text-naklang-700 font-medium flex items-center gap-1 transition-colors">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> รีเซ็ตตัวกรองทั้งหมด
+                </button>
+            </div>
+        </section>
+
+        <!-- KPI Overviews -->
+        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <!-- Card 1: Total Swept Area (Core Requirement) -->
+            <div class="glass-card rounded-3xl p-6 shadow-sm hover:shadow-md hover:scale-[1.01] transition-all duration-300 relative overflow-hidden group">
+                <div class="absolute -right-4 -bottom-4 text-naklang-500/5 group-hover:text-naklang-500/10 transition-colors">
+                    <i data-lucide="map" class="w-32 h-32"></i>
+                </div>
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase">ปริมาณงานรวมที่ทำได้</span>
+                    <span class="w-8 h-8 rounded-lg bg-naklang-50 flex items-center justify-center text-naklang-500">
+                        <i data-lucide="maximize" class="w-4 h-4"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-1">
+                    <span id="kpiTotalArea" class="text-3xl font-bold tracking-tight text-slate-900">0</span>
+                    <span class="text-xs text-slate-500 font-medium">ตร.ม.</span>
+                </div>
+                <p id="kpiTotalAreaSub" class="text-xs text-slate-400 mt-2 font-light">จากรายการงานกวาดทั้งหมด</p>
+            </div>
+
+            <!-- Card 2: Sweeping Frequency / Days Count -->
+            <div class="glass-card rounded-3xl p-6 shadow-sm hover:shadow-md hover:scale-[1.01] transition-all duration-300 relative overflow-hidden group">
+                <div class="absolute -right-4 -bottom-4 text-sky-500/5 group-hover:text-sky-500/10 transition-colors">
+                    <i data-lucide="calendar-days" class="w-32 h-32"></i>
+                </div>
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase">จำนวนครั้งที่ปฏิบัติงาน</span>
+                    <span class="w-8 h-8 rounded-lg bg-sky-50 flex items-center justify-center text-sky-500">
+                        <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-1">
+                    <span id="kpiWorkCount" class="text-3xl font-bold tracking-tight text-slate-900">0</span>
+                    <span class="text-xs text-slate-500 font-medium">ครั้ง</span>
+                </div>
+                <p id="kpiWorkCountSub" class="text-xs text-slate-400 mt-2 font-light">รายการบันทึกผลงานสะสม</p>
+            </div>
+
+            <!-- Card 3: Average Daily Progress -->
+            <div class="glass-card rounded-3xl p-6 shadow-sm hover:shadow-md hover:scale-[1.01] transition-all duration-300 relative overflow-hidden group">
+                <div class="absolute -right-4 -bottom-4 text-indigo-500/5 group-hover:text-indigo-500/10 transition-colors">
+                    <i data-lucide="trending-up" class="w-32 h-32"></i>
+                </div>
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase">ค่าเฉลี่ยผลงานต่อครั้ง</span>
+                    <span class="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center text-indigo-500">
+                        <i data-lucide="gauge" class="w-4 h-4"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-1">
+                    <span id="kpiAverageArea" class="text-3xl font-bold tracking-tight text-slate-900">0</span>
+                    <span class="text-xs text-slate-500 font-medium">ตร.ม.</span>
+                </div>
+                <p id="kpiAverageAreaSub" class="text-xs text-slate-400 mt-2 font-light">ประสิทธิภาพเฉลี่ยต่อการรายงาน</p>
+            </div>
+
+            <!-- Card 4: Active Cleaners -->
+            <div class="glass-card rounded-3xl p-6 shadow-sm hover:shadow-md hover:scale-[1.01] transition-all duration-300 relative overflow-hidden group">
+                <div class="absolute -right-4 -bottom-4 text-amber-500/5 group-hover:text-amber-500/10 transition-colors">
+                    <i data-lucide="users-2" class="w-32 h-32"></i>
+                </div>
+                <div class="flex items-center justify-between mb-4">
+                    <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase">จำนวนพนักงานปฏิบัติการ</span>
+                    <span class="w-8 h-8 rounded-lg bg-amber-50 flex items-center justify-center text-amber-500">
+                        <i data-lucide="award" class="w-4 h-4"></i>
+                    </span>
+                </div>
+                <div class="flex items-baseline gap-1">
+                    <span id="kpiActiveWorkers" class="text-3xl font-bold tracking-tight text-slate-900">0</span>
+                    <span class="text-xs text-slate-500 font-medium">คน</span>
+                </div>
+                <p id="kpiActiveWorkersSub" class="text-xs text-slate-400 mt-2 font-light">ที่มีรายชื่อรายงานผลงานเข้ามา</p>
+            </div>
+        </section>
+
+        <!-- Visualization Panel (Chart) -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+            <!-- Monthly Comparison Bar Chart (Core Requirement) -->
+            <div class="glass-card rounded-3xl p-6 shadow-sm lg:col-span-2 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-6">
+                        <div class="flex items-center gap-2">
+                            <span class="p-1.5 rounded-lg bg-naklang-50 text-naklang-500">
+                                <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+                            </span>
+                            <div>
+                                <h3 class="font-medium text-slate-900 text-base">เปรียบเทียบปริมาณงานแต่ละเดือน</h3>
+                                <p class="text-xs text-slate-400 font-light">ปริมาณงานปัดกวาดถนนหน่วยตารางเมตร (ตร.ม.)</p>
+                            </div>
+                        </div>
+                        <div class="text-xs text-slate-500 bg-slate-50 px-2.5 py-1 rounded-md border border-slate-100" id="chartYearLabel">
+                            ปีปัจจุบัน
+                        </div>
+                    </div>
+                    <div class="relative w-full h-[280px]">
+                        <canvas id="monthlyBarChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Side Card: Leaderboard & Top Workers / Detailed Insight -->
+            <div class="glass-card rounded-3xl p-6 shadow-sm flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center gap-2 mb-6">
+                        <span class="p-1.5 rounded-lg bg-amber-50 text-amber-500">
+                            <i data-lucide="medal" class="w-5 h-5"></i>
+                        </span>
+                        <div>
+                            <h3 class="font-medium text-slate-900 text-base">ทำเนียบพนักงานดีเด่น</h3>
+                            <p class="text-xs text-slate-400 font-light">ผู้มีผลงานรวมตารางเมตรสะสมสูงสุด</p>
+                        </div>
+                    </div>
+                    <div id="leaderboardList" class="space-y-4">
+                        <!-- Items rendered via JavaScript -->
+                        <div class="flex items-center justify-center h-48 text-slate-400 text-xs font-light">
+                            ไม่มีข้อมูลจัดอันดับพนักงานในช่วงเวลาดังกล่าว
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-4 pt-4 border-t border-slate-50 text-center">
+                    <p class="text-[10px] text-slate-400 font-light">ข้อมูลอิงตามระยะเวลาฟิลเตอร์ปัจจุบัน</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Detailed Work Logs Table -->
+        <section class="glass-card rounded-3xl p-6 shadow-sm overflow-hidden">
+            <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-100">
+                <div class="flex items-center gap-2">
+                    <span class="p-1.5 rounded-lg bg-indigo-50 text-indigo-500">
+                        <i data-lucide="list-filter" class="w-5 h-5"></i>
+                    </span>
+                    <div>
+                        <h3 class="font-medium text-slate-900 text-base">บันทึกรายงานการทำความสะอาด</h3>
+                        <p class="text-xs text-slate-400 font-light">แสดงข้อมูลรายละเอียดทั้งหมดของการปฏิบัติงาน</p>
+                    </div>
+                </div>
+                
+                <div class="flex items-center gap-2 self-stretch sm:self-auto">
+                    <!-- Search Input inside Table -->
+                    <div class="relative flex-grow sm:flex-grow-0">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400">
+                            <i data-lucide="search" class="w-4 h-4"></i>
+                        </span>
+                        <input type="text" id="tableSearch" onkeyup="onSearchChange()" placeholder="ค้นหาพนักงาน หรือ เส้นทาง..." class="w-full sm:w-64 text-xs bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-slate-700 focus:outline-none focus:ring-2 focus:ring-naklang-500/20 focus:border-naklang-500 transition-all">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Table Responsive Wrapper -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="border-b border-slate-100 text-xs text-slate-400 font-medium tracking-wider uppercase">
+                            <th class="pb-3 pl-2">ลำดับ</th>
+                            <th class="pb-3">วันที่ปฏิบัติงาน</th>
+                            <th class="pb-3">พนักงานผู้กวาด</th>
+                            <th class="pb-3">รายละเอียดเส้นทาง / พื้นที่ปฏิบัติงาน</th>
+                            <th class="pb-3 text-right pr-4">ปริมาณงาน (ตร.ม.)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rawDataTableBody" class="text-sm divide-y divide-slate-50">
+                        <!-- Data rows injected by JS -->
+                        <tr>
+                            <td colspan="5" class="py-8 text-center text-slate-400 font-light text-xs">
+                                กำลังโหลดข้อมูลรายงาน...
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- Pagination & Table Status -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4 mt-6 pt-4 border-t border-slate-100 text-xs text-slate-500">
+                <div id="tablePaginationStatus">
+                    กำลังแสดงผล 0 ถึง 0 จากทั้งหมด 0 รายการ
+                </div>
+                <div class="flex items-center gap-1.5" id="paginationControls">
+                    <button onclick="changePage(-1)" id="prevPageBtn" class="p-1.5 border border-slate-200 hover:bg-slate-50 rounded-lg text-slate-600 disabled:opacity-45 disabled:pointer-events-none transition-all">
+                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                    </button>
+                    <span id="currentPageText" class="px-3 py-1 bg-slate-50 border border-slate-100 rounded-lg text-slate-700 font-semibold">1</span>
+                    <button onclick="changePage(1)" id="nextPageBtn" class="p-1.5 border border-slate-200 hover:bg-slate-50 rounded-lg text-slate-600 disabled:opacity-45 disabled:pointer-events-none transition-all">
+                        <i data-lucide="chevron-right" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Simple Guide Footer -->
+    <footer class="bg-white border-t border-slate-100 py-8 mt-12 text-xs text-slate-400">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-6">
+            <div class="flex items-center gap-2">
+                <div class="w-6 h-6 rounded-md bg-naklang-100 flex items-center justify-center text-naklang-600 font-bold text-[10px]">
+                    นล
+                </div>
+                <p>เทศบาลตำบลนากลาง อำเภอนากลาง จังหวัดหนองบัวลำภู &copy; 2026</p>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <!-- อัปเดตลิงก์ไปยัง Sheet ใหม่ -->
+                <a href="https://docs.google.com/spreadsheets/d/1ZHENbOfMS5PTO-QXVecAJxl5K6RFq5w4RmKUO-BB8yo" target="_blank" class="hover:text-slate-600 underline transition-colors flex items-center gap-1">
+                    <i data-lucide="link-2" class="w-3.5 h-3.5"></i> ลิงก์ชีตหลัก
+                </a>
+                <span class="text-slate-200">|</span>
+                <span class="font-light">สไตล์ออกแบบ Minimal Modern &bull; พัฒนาโดยโปรแกรมเมอร์ด้วยใจ 💚</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- JavaScript logic -->
+    <script>
+        // === อัปเดต Google Sheet ID ใหม่ที่นี่ ===
+        const SHEET_ID = "1ZHENbOfMS5PTO-QXVecAJxl5K6RFq5w4RmKUO-BB8yo";
+        const DATA_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json`;
+
+        // State Store
+        let rawData = [];         
+        let parsedData = [];      
+        let filteredData = [];    
+        let employeesList = [];   
+        let isUsingMock = false;  
+        
+        // Pagination state
+        let currentPage = 1;
+        const itemsPerPage = 10;
+        let searchQuery = "";
+
+        // Chart Instance
+        let monthlyChart = null;
+
+        // Mock data to fallback instantly if fetch fails or user wants to play around
+        const mockRecords = [
+            { date: '2026-01-05', employee: 'นายวิชัย สุวรรณดี', area: 1200, route: 'ถนนสุขาภิบาล 4 (หน้าตลาดเทศบาล)' },
+            { date: '2026-01-12', employee: 'นางสมพร รักษ์ดี', area: 950, route: 'ซอยเทศบาล 12 ตลอดสาย' },
+            { date: '2026-01-20', employee: 'นายสมเกียรติ ยิ่งใหญ่', area: 1500, route: 'ถนนศรีบุญเรือง ฝั่งซ้าย' },
+            { date: '2026-02-03', employee: 'นายวิชัย สุวรรณดี', area: 1300, route: 'ทางหลวง 210 ช่วงผ่านเทศบาล' },
+            { date: '2026-02-15', employee: 'นางสมพร รักษ์ดี', area: 1100, route: 'หน้าโรงเรียนเทศบาลนากลาง' },
+            { date: '2026-02-28', employee: 'นายทศพล ลาภผล', area: 1750, route: 'รอบสวนสาธารณะเฉลิมพระเกียรติ' },
+            { date: '2026-03-05', employee: 'นายสมเกียรติ ยิ่งใหญ่', area: 1400, route: 'ซอยประปาเก่า' },
+            { date: '2026-03-12', employee: 'นางสมพร รักษ์ดี', area: 1250, route: 'ถนนกลางเมือง โซนร้านค้า' },
+            { date: '2026-03-24', employee: 'นายทศพล ลาภผล', area: 1600, route: 'ทางคู่ขนานสามแยกนากลาง' }
+        ];
+
+        // Bootstrap on Load
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            fetchDataFromSheet();
+        });
+
+        // 1. Fetching Data
+        async function fetchDataFromSheet() {
+            showLoading(true);
+            try {
+                const res = await fetch(DATA_URL);
+                if (!res.ok) throw new Error("เครือข่ายตอบกลับไม่ถูกต้อง");
+                
+                const text = await res.text();
+                const jsonText = text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1);
+                const data = JSON.parse(jsonText);
+                
+                if (data && data.table) {
+                    processGoogleSheetData(data.table);
+                    if (parsedData.length === 0) throw new Error("ไม่พบข้อมูลในชีต หรือรูปแบบข้อมูลไม่ถูกต้อง");
+                    
+                    isUsingMock = false;
+                    document.getElementById('errorPanel').classList.add('hidden');
+                    updateStatusBadge(false, "ดึงข้อมูลจาก Google Sheet สำเร็จ");
+                } else {
+                    throw new Error("โครงสร้างข้อมูลในชีตไม่ถูกต้อง");
+                }
+            } catch (error) {
+                console.warn("กูเกิลชีตมีปัญหา กำลังเปลี่ยนไปใช้ข้อมูลจำลอง", error);
+                document.getElementById('errorPanel').classList.remove('hidden');
+                loadMockData();
+            } finally {
+                showLoading(false);
+                onDataReady();
+            }
+        }
+
+        function loadMockData() {
+            parsedData = [...mockRecords];
+            isUsingMock = true;
+            updateStatusBadge(true, "ใช้ข้อมูลตัวอย่างสำหรับทดสอบ");
+        }
+
+        function toggleDataSource() {
+            if (isUsingMock) {
+                fetchDataFromSheet();
+            } else {
+                loadMockData();
+                onDataReady();
+            }
+        }
+
+        function retryFetch() {
+            fetchDataFromSheet();
+        }
+
+        // 2. Parsing Google Sheet Table to standardized JSON (อัปเกรดให้ทนทานต่อ Error มากขึ้น)
+        function processGoogleSheetData(table) {
+            const cols = table.cols;
+            const rows = table.rows;
+            
+            let dateIdx = -1;
+            let employeeIdx = -1;
+            let areaIdx = -1;
+            let routeIdx = -1;
+
+            cols.forEach((col, idx) => {
+                const label = (col.label || '').toLowerCase();
+                if (label.includes('วัน') || label.includes('date') || label.includes('เวลา')) {
+                    dateIdx = idx;
+                } else if (label.includes('ชื่อ') || label.includes('พนักงาน') || label.includes('ผู้ปฏิบัติ') || label.includes('name')) {
+                    employeeIdx = idx;
+                } else if (label.includes('ตารางเมตร') || label.includes('ตร.ม.') || label.includes('พื้นที่') || label.includes('ปริมาณ') || label.includes('area') || label.includes('sq')) {
+                    areaIdx = idx;
+                } else if (label.includes('ทาง') || label.includes('สถานที่') || label.includes('บริเวณ') || label.includes('route') || label.includes('location')) {
+                    routeIdx = idx;
+                }
+            });
+
+            // Default fallback
+            if (dateIdx === -1) dateIdx = 0;
+            if (employeeIdx === -1) employeeIdx = 1;
+            if (areaIdx === -1) areaIdx = 2;
+            if (routeIdx === -1) routeIdx = 3;
+
+            const tempParsed = [];
+
+            rows.forEach(row => {
+                const cells = row.c;
+                if (!cells) return; // ข้ามแถวที่พัง
+
+                // จัดการเรื่องวันที่ (Date) ให้รองรับ Format ที่หลากหลายจาก Google Sheet
+                let rowDate = '';
+                const cellDate = cells[dateIdx];
+                if (cellDate) {
+                    if (cellDate.v && typeof cellDate.v === 'string' && cellDate.v.startsWith('Date')) {
+                        const matched = cellDate.v.match(/\d+/g);
+                        if (matched && matched.length >= 3) {
+                            const year = matched[0];
+                            const month = String(parseInt(matched[1]) + 1).padStart(2, '0');
+                            const day = String(matched[2]).padStart(2, '0');
+                            rowDate = `${year}-${month}-${day}`;
+                        }
+                    } else if (cellDate.f) {
+                        // ใช้ค่า format (f) ถ้ามีการกรอกเป็น string เช่น 12/05/2026
+                        try {
+                            const d = new Date(cellDate.f);
+                            if (!isNaN(d.getTime())) {
+                                rowDate = d.toISOString().split('T')[0];
+                            } else {
+                                // ถ้าเป็น Format ไทย เช่น 12/05/2569
+                                const parts = cellDate.f.split('/');
+                                if(parts.length === 3) {
+                                    let year = parseInt(parts[2]);
+                                    if(year > 2500) year -= 543; // แปลง พ.ศ. เป็น ค.ศ.
+                                    rowDate = `${year}-${parts[1].padStart(2,'0')}-${parts[0].padStart(2,'0')}`;
+                                }
+                            }
+                        } catch(e) {}
+                    }
+                }
+                if (!rowDate || rowDate.includes('NaN')) return; // ข้ามข้อมูลที่ไม่มีวันที่
+
+                // พนักงาน (Employee)
+                let rowEmployee = 'ไม่ระบุพนักงาน';
+                if (cells[employeeIdx] && cells[employeeIdx].v !== null) {
+                    rowEmployee = String(cells[employeeIdx].v).trim();
+                }
+
+                // ปริมาณงาน (Area)
+                let rowArea = 0;
+                if (cells[areaIdx] && cells[areaIdx].v !== null) {
+                    const rawVal = String(cells[areaIdx].v).replace(/,/g, ''); // ตัดลูกน้ำออก
+                    rowArea = parseFloat(rawVal) || 0;
+                }
+
+                // เส้นทาง (Route)
+                let rowRoute = 'ไม่ระบุเส้นทาง';
+                if (cells[routeIdx] && cells[routeIdx].v !== null) {
+                    rowRoute = String(cells[routeIdx].v).trim();
+                }
+
+                // นำเข้าข้อมูลเฉพาะแถวที่มีตัวเลขปริมาณงาน
+                if (rowArea > 0 && rowEmployee) {
+                    tempParsed.push({
+                        date: rowDate,
+                        employee: rowEmployee,
+                        area: rowArea,
+                        route: rowRoute
+                    });
+                }
+            });
+
+            parsedData = tempParsed;
+        }
+
+        // Action when data is parsed & ready
+        function onDataReady() {
+            extractEmployees();
+            populateEmployeeDropdown();
+            setDefaultDateFilters();
+            applyFilters();
+        }
+
+        // Extract unique employee names
+        function extractEmployees() {
+            const names = parsedData.map(item => item.employee);
+            employeesList = [...new Set(names)].filter(name => name);
+        }
+
+        function populateEmployeeDropdown() {
+            const dropdown = document.getElementById('filterEmployee');
+            dropdown.innerHTML = '<option value="">-- โปรดเลือกพนักงาน --</option>';
+            
+            employeesList.forEach(emp => {
+                const opt = document.createElement('option');
+                opt.value = emp;
+                opt.textContent = emp;
+                dropdown.appendChild(opt);
+            });
+        }
+
+        // Automatically set date range to fit actual data boundaries
+        function setDefaultDateFilters() {
+            if (parsedData.length === 0) return;
+            
+            const dates = parsedData.map(d => new Date(d.date).getTime());
+            const minDate = new Date(Math.min(...dates));
+            const maxDate = new Date(Math.max(...dates));
+            
+            const formatDateString = (dateObj) => {
+                const year = dateObj.getFullYear();
+                const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+                const day = String(dateObj.getDate()).padStart(2, '0');
+                return `${year}-${month}-${day}`;
+            };
+
+            document.getElementById('filterStartDate').value = formatDateString(minDate);
+            document.getElementById('filterEndDate').value = formatDateString(maxDate);
+        }
+
+        // On Filter Changes
+        function onScopeChange() {
+            const scope = document.getElementById('filterScope').value;
+            const container = document.getElementById('individualSelectContainer');
+            const dropdown = document.getElementById('filterEmployee');
+
+            if (scope === 'individual') {
+                container.classList.remove('opacity-40', 'pointer-events-none');
+                if (!dropdown.value && employeesList.length > 0) {
+                    dropdown.value = employeesList[0];
+                }
+            } else {
+                container.classList.add('opacity-40', 'pointer-events-none');
+                dropdown.value = ""; 
+            }
+            applyFilters();
+        }
+
+        function onFilterChange() {
+            applyFilters();
+        }
+
+        function resetFilters() {
+            document.getElementById('filterScope').value = 'all';
+            document.getElementById('filterEmployee').value = '';
+            document.getElementById('individualSelectContainer').classList.add('opacity-40', 'pointer-events-none');
+            setDefaultDateFilters();
+            applyFilters();
+        }
+
+        // Apply All Filter Actions & Redraw Elements
+        function applyFilters() {
+            const startDateVal = document.getElementById('filterStartDate').value;
+            const endDateVal = document.getElementById('filterEndDate').value;
+            const scopeVal = document.getElementById('filterScope').value;
+            const employeeVal = document.getElementById('filterEmployee').value;
+
+            const startLimit = startDateVal ? new Date(startDateVal).getTime() : -Infinity;
+            const endLimit = endDateVal ? new Date(endDateVal).getTime() + 86400000 : Infinity;
+
+            filteredData = parsedData.filter(item => {
+                const itemTime = new Date(item.date).getTime();
+                if (itemTime < startLimit || itemTime > endLimit) return false;
+                if (scopeVal === 'individual' && employeeVal) {
+                    if (item.employee !== employeeVal) return false;
+                }
+                return true;
+            });
+
+            filteredData.sort((a,b) => new Date(b.date) - new Date(a.date));
+            currentPage = 1;
+
+            updateKPICards();
+            renderChart();
+            renderLeaderboard();
+            renderDataTable();
+            
+            document.getElementById('filterSummaryText').textContent = `พบลำดับรายงาน ${filteredData.length} รายการ`;
+        }
+
+        // 3. Render KPIs
+        function updateKPICards() {
+            const totalArea = filteredData.reduce((sum, item) => sum + item.area, 0);
+            const count = filteredData.length;
+            const average = count > 0 ? (totalArea / count) : 0;
+            const activeWorkersCount = [...new Set(filteredData.map(item => item.employee))].length;
+
+            animateValue('kpiTotalArea', totalArea, 1000, true);
+            animateValue('kpiWorkCount', count, 800, false);
+            animateValue('kpiAverageArea', average, 800, true);
+            animateValue('kpiActiveWorkers', activeWorkersCount, 800, false);
+        }
+
+        function animateValue(id, endValue, duration, isFloat = false) {
+            const obj = document.getElementById(id);
+            if (!obj) return;
+            
+            let startTimestamp = null;
+            const step = (timestamp) => {
+                if (!startTimestamp) startTimestamp = timestamp;
+                const progress = Math.min((timestamp - startTimestamp) / duration, 1);
+                const currentVal = progress * endValue;
+                
+                obj.innerText = isFloat 
+                    ? Math.round(currentVal).toLocaleString() 
+                    : Math.floor(currentVal).toLocaleString();
+                    
+                if (progress < 1) {
+                    window.requestAnimationFrame(step);
+                } else {
+                    obj.innerText = Math.round(endValue).toLocaleString();
+                }
+            };
+            window.requestAnimationFrame(step);
+        }
+
+        // 4. Render Monthly Comparison Chart
+        function renderChart() {
+            const monthlyData = {};
+            const ThaiMonths = [
+                "ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", 
+                "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."
+            ];
+
+            ThaiMonths.forEach((m, idx) => monthlyData[idx] = 0);
+
+            filteredData.forEach(item => {
+                const dateObj = new Date(item.date);
+                const monthIdx = dateObj.getMonth();
+                monthlyData[monthIdx] += item.area;
+            });
+
+            const labels = ThaiMonths;
+            const chartDataValues = Object.values(monthlyData);
+
+            const years = [...new Set(filteredData.map(i => new Date(i.date).getFullYear()))];
+            const yearText = years.length === 0 ? 'ไม่มีข้อมูล' : years.length === 1 ? `ปี พ.ศ. ${years[0] + 543}` : `รอบปี พ.ศ. ${years.map(y=>y+543).join(' - ')}`;
+            document.getElementById('chartYearLabel').textContent = yearText;
+
+            const ctx = document.getElementById('monthlyBarChart').getContext('2d');
+            if (monthlyChart) monthlyChart.destroy();
+
+            monthlyChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'ปริมาณการกวาดถนนสะสม (ตร.ม.)',
+                        data: chartDataValues,
+                        backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                        borderColor: 'rgba(16, 185, 129, 1)',
+                        borderWidth: 2,
+                        borderRadius: 12,
+                        borderSkipped: false,
+                        hoverBackgroundColor: 'rgba(16, 185, 129, 0.4)',
+                        hoverBorderColor: 'rgba(4, 120, 87, 1)',
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: '#1e293b',
+                            titleFont: { family: 'Prompt', size: 13, weight: 'normal' },
+                            bodyFont: { family: 'Prompt', size: 13 },
+                            padding: 12,
+                            cornerRadius: 12,
+                            displayColors: false,
+                            callbacks: {
+                                label: function(context) {
+                                    return `ผลงานรวม: ${context.parsed.y.toLocaleString()} ตร.ม.`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { grid: { display: false }, ticks: { font: { family: 'Prompt', size: 11 }, color: '#64748b' } },
+                        y: { grid: { color: 'rgba(241, 245, 249, 1)', drawTicks: false }, ticks: { font: { family: 'Prompt', size: 11 }, color: '#64748b', callback: function(val) { return val.toLocaleString(); } } }
+                    }
+                }
+            });
+        }
+
+        // 5. Render Worker Leaderboard
+        function renderLeaderboard() {
+            const listContainer = document.getElementById('leaderboardList');
+            const ranking = {};
+            
+            filteredData.forEach(item => {
+                ranking[item.employee] = (ranking[item.employee] || 0) + item.area;
+            });
+
+            const sortedRank = Object.keys(ranking).map(name => {
+                return { name: name, total: ranking[name] };
+            }).sort((a,b) => b.total - a.total);
+
+            listContainer.innerHTML = '';
+
+            if (sortedRank.length === 0) {
+                listContainer.innerHTML = `
+                    <div class="flex items-center justify-center h-48 text-slate-400 text-xs font-light">
+                        ไม่มีข้อมูลพนักงานในช่วงเวลานี้
+                    </div>
+                `;
+                return;
+            }
+
+            sortedRank.slice(0, 4).forEach((worker, index) => {
+                let badgeBg = 'bg-slate-50 text-slate-500';
+                if (index === 0) badgeBg = 'bg-amber-50 text-amber-600 border border-amber-200';
+                else if (index === 1) badgeBg = 'bg-slate-100 text-slate-700 border border-slate-200';
+                else if (index === 2) badgeBg = 'bg-orange-50 text-orange-700 border border-orange-100';
+
+                const itemHTML = `
+                    <div class="flex items-center justify-between p-3 rounded-2xl hover:bg-slate-50/50 transition-colors">
+                        <div class="flex items-center gap-3">
+                            <div class="w-8 h-8 rounded-xl ${badgeBg} flex items-center justify-center font-bold text-xs shrink-0">
+                                ${index + 1}
+                            </div>
+                            <div>
+                                <h4 class="font-medium text-slate-800 text-xs">${worker.name}</h4>
+                                <p class="text-[10px] text-slate-400">พนักงานกวาดถนน</p>
+                            </div>
+                        </div>
+                        <div class="text-right">
+                            <span class="font-semibold text-slate-900 text-xs">${worker.total.toLocaleString()}</span>
+                            <span class="text-[9px] text-slate-400">ตร.ม.</span>
+                        </div>
+                    </div>
+                `;
+                listContainer.insertAdjacentHTML('beforeend', itemHTML);
+            });
+            
+            lucide.createIcons();
+        }
+
+        // 6. Render Logs Table
+        function onSearchChange() {
+            searchQuery = document.getElementById('tableSearch').value.trim().toLowerCase();
+            currentPage = 1; 
+            renderDataTable();
+        }
+
+        function changePage(delta) {
+            currentPage += delta;
+            renderDataTable();
+        }
+
+        function renderDataTable() {
+            const tableBody = document.getElementById('rawDataTableBody');
+            
+            let displayData = filteredData;
+            if (searchQuery) {
+                displayData = filteredData.filter(item => {
+                    return item.employee.toLowerCase().includes(searchQuery) || 
+                           item.route.toLowerCase().includes(searchQuery);
+                });
+            }
+
+            const totalItems = displayData.length;
+            const totalPages = Math.ceil(totalItems / itemsPerPage) || 1;
+            
+            if (currentPage > totalPages) currentPage = totalPages;
+            if (currentPage < 1) currentPage = 1;
+
+            const startIndex = (currentPage - 1) * itemsPerPage;
+            const endIndex = Math.min(startIndex + itemsPerPage, totalItems);
+            const pagedSlice = displayData.slice(startIndex, endIndex);
+
+            document.getElementById('tablePaginationStatus').textContent = `กำลังแสดงผล ${totalItems > 0 ? startIndex + 1 : 0} ถึง ${endIndex} จากทั้งหมด ${totalItems.toLocaleString()} รายการ`;
+            document.getElementById('currentPageText').textContent = currentPage;
+
+            document.getElementById('prevPageBtn').disabled = (currentPage === 1);
+            document.getElementById('nextPageBtn').disabled = (currentPage === totalPages);
+
+            tableBody.innerHTML = '';
+
+            if (pagedSlice.length === 0) {
+                tableBody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="py-12 text-center text-slate-400 font-light text-xs">
+                            ไม่พบข้อมูลผลงานปัดกวาดที่ตรงตามเงื่อนไขค้นหา
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            pagedSlice.forEach((item, index) => {
+                const serialNumber = startIndex + index + 1;
+                
+                const rawDateStr = item.date; 
+                let thaiDateStr = rawDateStr;
+                try {
+                    const parts = rawDateStr.split('-');
+                    if (parts.length === 3) {
+                        const yearThai = parseInt(parts[0]) + 543;
+                        const monthName = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."][parseInt(parts[1]) - 1];
+                        thaiDateStr = `${parseInt(parts[2])} ${monthName} ${yearThai}`;
+                    }
+                } catch(e) {}
+
+                const rowHTML = `
+                    <tr class="hover:bg-slate-50/50 transition-colors">
+                        <td class="py-3.5 pl-2 text-slate-400 text-xs font-semibold">${serialNumber}</td>
+                        <td class="py-3.5 text-slate-600 text-xs whitespace-nowrap font-medium">${thaiDateStr}</td>
+                        <td class="py-3.5 font-medium text-slate-800 text-xs">${item.employee}</td>
+                        <td class="py-3.5 text-slate-500 text-xs max-w-xs truncate" title="${item.route}">${item.route}</td>
+                        <td class="py-3.5 text-right pr-4 font-semibold text-slate-800 text-xs">${item.area.toLocaleString()}</td>
+                    </tr>
+                `;
+                tableBody.insertAdjacentHTML('beforeend', rowHTML);
+            });
+        }
+
+        // UX Utility Functions
+        function showLoading(isLoading) {
+            const statusBadge = document.getElementById('dataStatusBadge');
+            if (isLoading) {
+                statusBadge.classList.remove('hidden');
+                document.getElementById('dataStatusText').textContent = "กำลังเชื่อมโยงและประมวลผลข้อมูลชีต...";
+            }
+        }
+
+        function updateStatusBadge(isMock, text) {
+            const badge = document.getElementById('dataStatusBadge');
+            const indicatorText = document.getElementById('dataStatusText');
+            const sourceBtnText = document.getElementById('sourceBtnText');
+
+            badge.classList.remove('hidden');
+            indicatorText.textContent = text;
+            
+            if (isMock) {
+                badge.className = "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-700 border border-amber-100";
+                sourceBtnText.textContent = "สลับไปดึงจาก Google Sheet";
+            } else {
+                badge.className = "flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-100";
+                sourceBtnText.textContent = "ใช้ข้อมูลทดสอบ (Mock Data)";
+            }
+        }
+    </script>
+</body>
+</html>
